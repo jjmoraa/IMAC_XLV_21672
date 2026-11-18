@@ -44,7 +44,7 @@ colors.append("#333333")
 # Peters rotor-blade flapping model
 # ===============================================================
 
-mius = np.linspace(0, 3, 60)
+mius = np.linspace(0, 3, 300)
 omega = 1
 gamma = 12
 p = 1
@@ -142,13 +142,18 @@ for iep in range(len(mius)):
     # -----------------------------------------------------------
 
     fourier = result["fourier"]
-    ifreq0 = result["ifreq0"]
+    ifreq0 = result[
+        "ifreq0"]
 
     indices = ifreq0 + pf_harmonics
 
-    # First state component = displacement
-    c = fourier[indices, 0, :]
-
+    if iep >132:
+        # First state component = displacement
+        c = fourier[indices, 1, :]
+    else:
+        # First state component = displacement they switch for some reason
+        c = fourier[indices, 0, :]
+        
     # -----------------------------------------------------------
     # Peters participation factor
     # -----------------------------------------------------------
