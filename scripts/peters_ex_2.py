@@ -295,7 +295,7 @@ for j, n in enumerate(n_harmonics):
         zorder=2,
     )
 
-
+    '''
     # -----------------------------------------------------------
     # Harmonic label
     # -----------------------------------------------------------
@@ -344,7 +344,7 @@ for j, n in enumerate(n_harmonics):
             ),
         )
 
-
+    '''
 # ===============================================================
 # Peters digitized data
 # ===============================================================
@@ -358,7 +358,7 @@ ax.plot(
     markerfacecolor="white",
     markeredgecolor="black",
     markeredgewidth=1.2,
-    label="Peters (2011)",
+    #label="Peters (2011)",
     zorder=4,
 )
 

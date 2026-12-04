@@ -325,113 +325,70 @@ print("=" * 70)
 
 
 # ===============================================================
-# Modal Frequencies
+# Modal Frequencies (from Floquet multiplier phase)
 # ===============================================================
 
-# Flip the frequency ordering
-freqs = np.flip(vf, axis=1)
+period = 2 * np.pi / omega          # T
+Omega = 2 * np.pi / period          # fundamental frequency (= omega here)
 
-# Only plot modes 0 through 4
 n_modes_to_plot = 5
+m_values = np.arange(0, n_modes_to_plot)   # harmonic labels 0..4
 
-fig, ax = plt.subplots(
-    figsize=(9, 6)
-)
+# Floquet basis frequency from the monodromy multiplier phase
+phase = np.zeros(len(x))
 
-# Put the mode labels at the middle of the parameter range
+for iep in range(len(x)):
+    mu = peters_2011.operating_points[iep].results["eigenvalues_mon"]
+    phase[iep] = np.angle(mu[0])    # 1x1 system: single multiplier
+
+phase = np.unwrap(phase)
+omega_f = phase / period            # basis frequency omega_0
+
+# Harmonic frequencies: omega_0 + m * Omega
+freq_harm = omega_f[:, None] + m_values[None, :] * Omega
+
+fig, ax = plt.subplots(figsize=(9, 6))
+
 label_index = len(x) // 2
 
-for i in range(n_modes_to_plot):
+for j, m in enumerate(m_values):
 
-    curve_color = colors[i % len(colors)]
+    curve_color = colors[j % len(colors)]
 
     ax.plot(
         x,
-        freqs[:, i, 0],
+        freq_harm[:, j],
         color=curve_color,
         linewidth=2.5,
     )
 
-    # -----------------------------------------------------------
-    # Mode number
-    #
-    # After flipping, i=0 is the highest frequency.
-    # Therefore the labels must run 4 -> 0.
-    # -----------------------------------------------------------
+    ax.annotate(
+        f"{m}",
+        xy=(x[label_index], freq_harm[label_index, j]),
+        xytext=(0, 6),
+        textcoords="offset points",
+        fontsize=11,
+        ha="center",
+        va="bottom",
+        color=curve_color,
+        zorder=5,
+        bbox=dict(facecolor="white", edgecolor="none", alpha=0.80, pad=1.5),
+    )
 
-    mode_label = n_modes_to_plot - 1 - i
+ax.set_xlabel(r"$\epsilon$")
+ax.set_ylabel("Frequency")
+ax.set_xlim(0.0, 5.0)
+ax.set_ylim(0.0, 4.5)
+ax.margins(x=0, y=0)
 
-    if np.isfinite(freqs[label_index, i, 0]):
-
-        ax.annotate(
-            f"{mode_label}",
-            xy=(
-                x[label_index],
-                freqs[label_index, i, 0],
-            ),
-            xytext=(0, 6),
-            textcoords="offset points",
-            fontsize=11,
-            ha="center",
-            va="bottom",
-            color=curve_color,
-            zorder=5,
-            bbox=dict(
-                facecolor="white",
-                edgecolor="none",
-                alpha=0.80,
-                pad=1.5,
-            ),
-        )
-
-
-# ---------------------------------------------------------------
-# Formatting
-# ---------------------------------------------------------------
-
-ax.set_xlabel(
-    r"$\epsilon$"
-)
-
-ax.set_ylabel(
-    "Frequency"
-)
-
-ax.set_xlim(
-    0.0,
-    5.0,
-)
-
-ax.set_ylim(
-    0.0,
-    1.0,
-)
-
-ax.margins(
-    x=0,
-    y=0,
-)
-
-ax.grid(
-    True,
-    linestyle="--",
-    linewidth=0.8,
-    alpha=0.3,
-)
-
+ax.grid(True, linestyle="--", linewidth=0.8, alpha=0.3)
 ax.spines["top"].set_visible(False)
 ax.spines["right"].set_visible(False)
 
 plt.tight_layout()
 
-plt.savefig(
-    "results/peters_2011_modal_frequencies.pdf",
-)
-
-plt.savefig(
-    "results/peters_2011_modal_frequencies.png",
-    transparent=True,
-)
+plt.savefig("results/peters_2011_modal_frequencies.pdf")
+plt.savefig("results/peters_2011_modal_frequencies.png", transparent=True)
 
 plt.show()
 
