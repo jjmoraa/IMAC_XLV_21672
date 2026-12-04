@@ -35,12 +35,12 @@ results_dir.mkdir(exist_ok=True)
 # ===============================================================
 
 plt.rcParams.update({
-    "font.size": 17,
-    "axes.labelsize": 20,
-    "axes.titlesize": 21,
-    "xtick.labelsize": 17,
-    "ytick.labelsize": 17,
-    "legend.fontsize": 15,
+    "font.size": 22,
+    "axes.labelsize": 26,
+    "axes.titlesize": 27,
+    "xtick.labelsize": 22,
+    "ytick.labelsize": 22,
+    "legend.fontsize": 20,
     "axes.linewidth": 1.4,
     "lines.linewidth": 2.8,
     "figure.dpi": 150,
@@ -324,7 +324,7 @@ for j, n in enumerate(n_harmonics):
         linestyle="--",
         zorder=2,
     )
-
+    '''
     # Harmonic labels
     negative_label = -n
 
@@ -363,8 +363,7 @@ for j, n in enumerate(n_harmonics):
                 pad=1.5,
             ),
         )
-
-
+    '''
 # Peters digitized data
 ax.plot(
     eps,
@@ -375,12 +374,12 @@ ax.plot(
     markerfacecolor="white",
     markeredgecolor="black",
     markeredgewidth=1.2,
-    label="Peters (2011)",
+    #label="Peters (2011)",
     zorder=4,
 )
 
-ax.set_xlabel(r"$\mu$")
-ax.set_ylabel("Frequency")
+ax.set_xlabel(r"$\mu$ [-]")
+ax.set_ylabel("Frequency [rad/s]")
 
 ax.set_xlim(0, 3)
 ax.set_ylim(0, 4)
@@ -465,8 +464,8 @@ ax.plot(
     zorder=5,
 )
 
-ax.set_xlabel(r"$\mu$")
-ax.set_ylabel(r"$\phi_n$")
+ax.set_xlabel(r"$\mu$ [-]")
+ax.set_ylabel(r"$\phi_n$ [-]")
 
 ax.set_xlim(0, 3)
 ax.set_ylim(0, 1)

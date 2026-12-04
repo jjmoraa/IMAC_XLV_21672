@@ -11,18 +11,16 @@ from palettable.colorbrewer.qualitative import Dark2_8
 # ===============================================================
 
 plt.rcParams.update({
-    "font.size": 17,
-    "axes.labelsize": 20,
-    "axes.titlesize": 21,
-    "xtick.labelsize": 17,
-    "ytick.labelsize": 17,
-    "legend.fontsize": 15,
+    "font.size": 22,
+    "axes.labelsize": 26,
+    "axes.titlesize": 27,
+    "xtick.labelsize": 22,
+    "ytick.labelsize": 22,
+    "legend.fontsize": 20,
     "axes.linewidth": 1.4,
     "lines.linewidth": 2.8,
     "figure.dpi": 150,
     "savefig.dpi": 600,
-
-    # Keep text as vector text in PDF
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
 })
@@ -368,11 +366,11 @@ ax.plot(
 # ===============================================================
 
 ax.set_xlabel(
-    r"$\epsilon$"
+    r"$\epsilon [-]$"
 )
 
 ax.set_ylabel(
-    "Frequency"
+    "Frequency [rad/s]"
 )
 
 ax.set_xlim(
@@ -495,11 +493,11 @@ ax.plot(
 # ===============================================================
 
 ax.set_xlabel(
-    r"$\epsilon$"
+    r"$\epsilon [-]$"
 )
 
 ax.set_ylabel(
-    r"$\phi_n$"
+    r"$\phi_n [-]$"
 )
 
 

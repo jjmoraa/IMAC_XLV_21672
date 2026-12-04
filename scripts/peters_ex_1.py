@@ -3,37 +3,29 @@ import matplotlib.pyplot as plt
 from scipy.special import factorial2
 
 from stablib.floquetParam import floquetParametricRange
-
+from palettable.colorbrewer.qualitative import Dark2_8
 
 # ===============================================================
 # Plot formatting
 # ===============================================================
 
 plt.rcParams.update({
-    "font.size": 14,
-    "axes.labelsize": 16,
-    "axes.titlesize": 18,
-    "xtick.labelsize": 13,
-    "ytick.labelsize": 13,
-    "legend.fontsize": 12,
-    "axes.linewidth": 1.2,
-    "lines.linewidth": 2.5,
+    "font.size": 22,
+    "axes.labelsize": 26,
+    "axes.titlesize": 27,
+    "xtick.labelsize": 22,
+    "ytick.labelsize": 22,
+    "legend.fontsize": 20,
+    "axes.linewidth": 1.4,
+    "lines.linewidth": 2.8,
     "figure.dpi": 150,
     "savefig.dpi": 600,
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42,
 })
 
 
-colors = [
-    "#264653",   # deep blue-green
-    "#287C8E",   # muted teal
-    "#3A86A8",   # soft blue
-    "#5C8D89",   # sage teal
-    "#7A5195",   # muted purple
-    "#9A6A8A",   # dusty mauve
-    "#C06C5B",   # muted coral
-    "#D39B5E",   # warm ochre
-    "#6B7280",   # slate gray
-]
+colors = list(Dark2_8.mpl_colors)
 
 
 # ===============================================================
@@ -362,6 +354,7 @@ for j, m in enumerate(m_values):
         linewidth=2.5,
     )
 
+    '''
     ax.annotate(
         f"{m}",
         xy=(x[label_index], freq_harm[label_index, j]),
@@ -375,8 +368,9 @@ for j, m in enumerate(m_values):
         bbox=dict(facecolor="white", edgecolor="none", alpha=0.80, pad=1.5),
     )
 
-ax.set_xlabel(r"$\epsilon$")
-ax.set_ylabel("Frequency")
+    '''
+ax.set_xlabel(r"$\epsilon$ [-]")
+ax.set_ylabel("Frequency [rad/s]")
 ax.set_xlim(0.0, 5.0)
 ax.set_ylim(0.0, 4.5)
 ax.margins(x=0, y=0)
@@ -424,13 +418,19 @@ for i in range(n_harmonics):
     # -----------------------------------------------------------
 
     ax.plot(
-        x,
-        pf_analytical[:, i],
-        color="red",
-        linestyle=":",
-        linewidth=2.0,
-        zorder=1,
-    )
+    x,
+    pf_analytical[:, i],
+    color="black",
+    linestyle=":",
+    linewidth=2.0,
+    marker="o",
+    markersize=4,
+    markerfacecolor="white",
+    markeredgecolor="black",
+    markeredgewidth=1.0,
+    markevery=3,
+    zorder=3,
+)
 
 
 # ---------------------------------------------------------------
@@ -438,11 +438,11 @@ for i in range(n_harmonics):
 # ---------------------------------------------------------------
 
 ax.set_xlabel(
-    r"$\epsilon$"
+    r"$\epsilon [-]$"
 )
 
 ax.set_ylabel(
-    r"Participation factor, $\phi_n$"
+    r"Participation factor, $\phi_n [-]$"
 )
 
 ax.set_xlim(
