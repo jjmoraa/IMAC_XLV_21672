@@ -1,6 +1,8 @@
+
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from pathlib import Path
 
 from stablib.floquetParam import floquetParametricRange
 import stablib as stab
@@ -9,7 +11,27 @@ from palettable.colorbrewer.qualitative import Dark2_8
 
 
 # ===============================================================
-# Plot settings
+# USER SETTINGS
+# ===============================================================
+
+mius = np.linspace(0, 3, 100)
+
+omega = 1.0
+gamma = 12.0
+p = 1.0
+
+N_HARMONICS = 4
+
+PF_REFERENCE_HARMONIC = -1
+
+FOLD_FREQUENCIES = True
+
+results_dir = Path("results")
+results_dir.mkdir(exist_ok=True)
+
+
+# ===============================================================
+# PLOT SETTINGS
 # ===============================================================
 
 plt.rcParams.update({
@@ -23,50 +45,37 @@ plt.rcParams.update({
     "lines.linewidth": 2.8,
     "figure.dpi": 150,
     "savefig.dpi": 600,
-
-    # Keep text as vector text in PDF
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
 })
 
-
-# ===============================================================
-# Palettable qualitative color palette
-# ===============================================================
-
 colors = list(Dark2_8.mpl_colors)
-
-# Ninth color for the 9th harmonic
 colors.append("#333333")
 
 
 # ===============================================================
-# Peters rotor-blade flapping model
+# PETERS ROTOR-BLADE FLAPPING MODEL
 # ===============================================================
 
-mius = np.linspace(0, 3, 300)
-omega = 1
-gamma = 12
-p = 1
+A_vector = []
 
-A_vector = [None] * len(mius)
-
-for iep, mu in enumerate(mius):
+for mu in mius:
 
     Mt = lambda t: np.array([[1.0]])
 
     Ct = lambda t, mu=mu: np.array([[
-        gamma / 8 * (1 + (4 * mu / 3) * np.sin(t))
+        gamma / 8 * (1 + 4 * mu / 3 * np.sin(t))
     ]])
 
     Kt = lambda t, mu=mu: np.array([[
         p**2 + gamma / 8 * (
-            (4 * mu / 3) * np.cos(t)
+            4 * mu / 3 * np.cos(t)
             + mu**2 * np.sin(2 * t)
         )
     ]])
 
-    A_vector[iep] = lambda t, Mt=Mt, Ct=Ct, Kt=Kt: (
+    A_vector.append(
+        lambda t, Mt=Mt, Ct=Ct, Kt=Kt:
         stab.state_space.A_fromMCK(
             Mt(t),
             Ct(t),
@@ -76,7 +85,7 @@ for iep, mu in enumerate(mius):
 
 
 # ===============================================================
-# Floquet analysis
+# FLOQUET ANALYSIS
 # ===============================================================
 
 peters_2011 = floquetParametricRange(
@@ -88,7 +97,7 @@ peters_2011 = floquetParametricRange(
 
 peters_2011.runAnalyses(
     out_spec_matrix=None,
-    harmonics=3,
+    harmonics=N_HARMONICS,
     rtol=1e-8,
 )
 
@@ -96,7 +105,7 @@ peters_2011.sort_results()
 
 
 # ===============================================================
-# Basic quantities
+# STORAGE
 # ===============================================================
 
 period = 2 * np.pi / omega
@@ -104,19 +113,15 @@ period = 2 * np.pi / omega
 phase_positive = np.zeros(len(mius))
 phase_negative = np.zeros(len(mius))
 
+positive_mode_index = np.zeros(len(mius), dtype=int)
+negative_mode_index = np.zeros(len(mius), dtype=int)
 
-# ===============================================================
-# Harmonics
-# ===============================================================
+pf_harmonics = np.arange(
+    -N_HARMONICS,
+    N_HARMONICS + 1
+)
 
-n_harmonics = np.arange(-4, 5)
-
-pf_harmonics = np.arange(-4, 5)
-
-
-# ===============================================================
-# Storage for participation factors
-# ===============================================================
+n_harmonics = pf_harmonics.copy()
 
 pf_harmonics_mode0 = np.zeros(
     (len(mius), len(pf_harmonics))
@@ -126,103 +131,129 @@ pf_harmonics_mode1 = np.zeros(
     (len(mius), len(pf_harmonics))
 )
 
+pf_harmonics_tracked = np.zeros(
+    (len(mius), len(pf_harmonics))
+)
+
 
 # ===============================================================
-# Extract Floquet frequencies and participation factors
+# FLOQUET EIGENVALUE BRANCH TRACKING
 # ===============================================================
+
+previous_positive = None
 
 for iep in range(len(mius)):
 
     result = peters_2011.operating_points[iep].results
 
-    mu = result["eigenvalues_mon"]
+    eigenvalues = np.asarray(
+        result["eigenvalues_mon"]
+    ).ravel()
+
+    if len(eigenvalues) != 2:
+        raise ValueError(
+            f"Expected 2 Floquet multipliers, "
+            f"got {len(eigenvalues)} at mu={mius[iep]}"
+        )
+
+    # -----------------------------------------------------------
+    # Select the positive branch at the first point.
+    # Subsequently follow the closest multiplier.
+    # -----------------------------------------------------------
+
+    if previous_positive is None:
+
+        i_positive = np.argmax(
+            np.imag(eigenvalues)
+        )
+
+    else:
+
+        i_positive = np.argmin(
+            np.abs(eigenvalues - previous_positive)
+        )
+
+    i_negative = 1 - i_positive
+
+    positive_mode_index[iep] = i_positive
+    negative_mode_index[iep] = i_negative
+
+    positive_eigenvalue = eigenvalues[i_positive]
+    negative_eigenvalue = eigenvalues[i_negative]
+
+    previous_positive = positive_eigenvalue
+
+    # -----------------------------------------------------------
+    # Extract principal Floquet phases
+    # -----------------------------------------------------------
+
+    phase_positive[iep] = np.angle(
+        positive_eigenvalue
+    )
+
+    phase_negative[iep] = np.angle(
+        negative_eigenvalue
+    )
 
     # -----------------------------------------------------------
     # Fourier coefficients
     # -----------------------------------------------------------
 
     fourier = result["fourier"]
-    ifreq0 = result[
-        "ifreq0"]
+
+    ifreq0 = int(result["ifreq0"])
 
     indices = ifreq0 + pf_harmonics
 
-    if iep >132:
-        # First state component = displacement
-        c = fourier[indices, 1, :]
-    else:
-        # First state component = displacement they switch for some reason
-        c = fourier[indices, 0, :]
-        
-    # -----------------------------------------------------------
-    # Peters participation factor
-    # -----------------------------------------------------------
+    if np.any(indices < 0) or np.any(indices >= fourier.shape[0]):
+        raise IndexError(
+            f"Fourier indices out of bounds at mu={mius[iep]}. "
+            f"Fourier shape: {fourier.shape}"
+        )
+
+    # First state component: displacement
+    c = fourier[indices, 0, :]
 
     c_mag = np.abs(c)
 
-    c_sum = np.sum(
-        c_mag,
-        axis=0,
-    )
+    c_sum = np.sum(c_mag, axis=0)
+
+    if np.any(c_sum <= 0):
+        raise ValueError(
+            f"Zero Fourier normalization at mu={mius[iep]}"
+        )
 
     pf = c_mag / c_sum[None, :]
 
     # -----------------------------------------------------------
-    # Store participation factors
+    # Store both modes
     # -----------------------------------------------------------
 
     pf_harmonics_mode0[iep, :] = pf[:, 0]
     pf_harmonics_mode1[iep, :] = pf[:, 1]
 
-    # -----------------------------------------------------------
-    # Floquet phase
-    # -----------------------------------------------------------
-
-    i_positive = np.argmax(
-        np.imag(mu)
-    )
-
-    i_negative = np.argmin(
-        np.imag(mu)
-    )
-
-    phase_positive[iep] = np.angle(
-        mu[i_positive]
-    )
-
-    phase_negative[iep] = np.angle(
-        mu[i_negative]
-    )
+    # Follow the same Floquet eigenvalue branch
+    pf_harmonics_tracked[iep, :] = pf[:, i_positive]
 
 
 # ===============================================================
-# Unwrap Floquet phase
+# UNWRAP FLOQUET PHASES
 # ===============================================================
 
-phase_positive = np.unwrap(
-    phase_positive
-)
-
-phase_negative = np.unwrap(
-    phase_negative
-)
+phase_positive = np.unwrap(phase_positive)
+phase_negative = np.unwrap(phase_negative)
 
 
 # ===============================================================
-# Floquet frequencies
+# FLOQUET FREQUENCIES
 # ===============================================================
 
-omega_f_positive = (
-    phase_positive / period
-)
-
-omega_f_negative = (
-    phase_negative / period
-)
+omega_f_positive = phase_positive / period
+omega_f_negative = phase_negative / period
 
 
 # ===============================================================
-# Frequency harmonics
+# FREQUENCY HARMONIC RECONSTRUCTION
 # ===============================================================
 
 freq_harmonics_positive = (
@@ -235,48 +266,46 @@ freq_harmonics_negative = (
     + n_harmonics[None, :] * omega
 )
 
+if FOLD_FREQUENCIES:
+
+    freq_harmonics_positive = np.abs(
+        freq_harmonics_positive
+    )
+
+    freq_harmonics_negative = np.abs(
+        freq_harmonics_negative
+    )
+
 
 # ===============================================================
-# Load Peters Figure 6 data
+# LOAD PETERS FIGURE 6 DATA
 # ===============================================================
 
 peters_data = pd.read_csv(
-    "results/fig_6_peters.csv",
+    results_dir / "fig_6_peters.csv",
     header=None,
 )
 
 eps = peters_data.iloc[:, 0].to_numpy()
-
 freq = peters_data.iloc[:, 1].to_numpy()
 
 
 # ===============================================================
-# Figure 6 — Floquet frequencies
+# FIGURE 6: FLOQUET FREQUENCIES
 # ===============================================================
 
-fig, ax = plt.subplots(
-    figsize=(10, 6.5)
-)
+fig, ax = plt.subplots(figsize=(10, 6.5))
 
 label_index = len(mius) // 2
-
-
-# ===============================================================
-# Plot Floquet branches
-# ===============================================================
 
 for j, n in enumerate(n_harmonics):
 
     curve_color = colors[j]
 
-    # -----------------------------------------------------------
+    f_positive = freq_harmonics_positive[:, j]
+    f_negative = freq_harmonics_negative[:, j]
+
     # Positive Floquet branch
-    # -----------------------------------------------------------
-
-    f_positive = np.abs(
-        freq_harmonics_positive[:, j]
-    )
-
     ax.plot(
         mius,
         f_positive,
@@ -286,14 +315,7 @@ for j, n in enumerate(n_harmonics):
         zorder=2,
     )
 
-    # -----------------------------------------------------------
     # Negative Floquet branch
-    # -----------------------------------------------------------
-
-    f_negative = np.abs(
-        freq_harmonics_negative[:, j]
-    )
-
     ax.plot(
         mius,
         f_negative,
@@ -303,28 +325,22 @@ for j, n in enumerate(n_harmonics):
         zorder=2,
     )
 
-    # -----------------------------------------------------------
-    # Label only the negative branch
-    # -----------------------------------------------------------
-
+    # Harmonic labels
     negative_label = -n
 
     if np.isfinite(f_negative[label_index]):
 
-        if negative_label > 0:
-            x_offset = -10
-
-        elif negative_label < 0:
-            x_offset = 10
-
-        else:
-            x_offset = 0
+        x_offset = (
+            -10 if negative_label > 0
+            else 10 if negative_label < 0
+            else 0
+        )
 
         ax.annotate(
             (
                 f"+{negative_label}"
                 if negative_label > 0
-                else f"{negative_label}"
+                else str(negative_label)
                 if negative_label < 0
                 else "0"
             ),
@@ -332,10 +348,7 @@ for j, n in enumerate(n_harmonics):
                 mius[label_index],
                 f_negative[label_index],
             ),
-            xytext=(
-                x_offset,
-                7,
-            ),
+            xytext=(x_offset, 7),
             textcoords="offset points",
             fontsize=14,
             fontweight="bold",
@@ -352,10 +365,7 @@ for j, n in enumerate(n_harmonics):
         )
 
 
-# ===============================================================
 # Peters digitized data
-# ===============================================================
-
 ax.plot(
     eps,
     freq,
@@ -369,33 +379,13 @@ ax.plot(
     zorder=4,
 )
 
+ax.set_xlabel(r"$\mu$")
+ax.set_ylabel("Frequency")
 
-# ===============================================================
-# Formatting
-# ===============================================================
+ax.set_xlim(0, 3)
+ax.set_ylim(0, 4)
 
-ax.set_xlabel(
-    r"$\mu$"
-)
-
-ax.set_ylabel(
-    "Frequency"
-)
-
-ax.set_xlim(
-    0.0,
-    3.0,
-)
-
-ax.set_ylim(
-    0.0,
-    4.0,
-)
-
-ax.margins(
-    x=0,
-    y=0,
-)
+ax.margins(x=0, y=0)
 
 ax.grid(
     True,
@@ -407,14 +397,12 @@ ax.grid(
 ax.spines["top"].set_visible(False)
 ax.spines["right"].set_visible(False)
 
-ax.legend(
-    frameon=False,
-)
+ax.legend(frameon=False)
 
 plt.tight_layout()
 
 plt.savefig(
-    "results/peters_floquet_fig_6_7_a_mon.pdf",
+    results_dir / "peters_floquet_fig_6_7_a_mon.pdf",
     bbox_inches="tight",
 )
 
@@ -422,69 +410,48 @@ plt.show()
 
 
 # ===============================================================
-# Load Peters Figure 7 data
+# LOAD PETERS FIGURE 7 DATA
 # ===============================================================
 
-pf_data_file = "results/fig_7_peters.csv"
-
 pf_data = pd.read_csv(
-    pf_data_file,
+    results_dir / "fig_7_peters.csv",
     header=None,
 )
 
 eps_pf = pf_data.iloc[:, 0].to_numpy()
-
 pf_ref = pf_data.iloc[:, 1].to_numpy()
 
 
 # ===============================================================
-# Figure 7 — All participation-factor curves
+# FIGURE 7: PARTICIPATION FACTORS
 # ===============================================================
 
-fig, ax = plt.subplots(
-    figsize=(10, 6.5)
-)
-
-
-# ===============================================================
-# Line styles for harmonic curves
-# ===============================================================
+fig, ax = plt.subplots(figsize=(10, 6.5))
 
 pf_linestyles = [
-    (0, (5, 2)),      # -4
-    (0, (4, 2)),      # -3
-    (0, (3, 2)),      # -2
-    "-",               # -1
-    (0, (1, 1)),      #  0
-    "-",               # +1
-    (0, (3, 2)),      # +2
-    (0, (4, 2)),      # +3
-    (0, (5, 2)),      # +4
+    (0, (5, 2)),
+    (0, (4, 2)),
+    (0, (3, 2)),
+    "-",
+    (0, (1, 1)),
+    "-",
+    (0, (3, 2)),
+    (0, (4, 2)),
+    (0, (5, 2)),
 ]
-
-
-# ===============================================================
-# Plot all harmonics
-# ===============================================================
 
 for j, n in enumerate(pf_harmonics):
 
-    curve_color = colors[j]
-
     ax.plot(
         mius,
-        pf_harmonics_mode0[:, j],
-        color=curve_color,
+        pf_harmonics_tracked[:, j],
+        color=colors[j],
         linewidth=2.8,
         linestyle=pf_linestyles[j],
         label=rf"$\phi_{{{n}}}$",
     )
 
-
-# ===============================================================
-# Peters reference points
-# ===============================================================
-
+# Peters reference
 ax.plot(
     eps_pf,
     pf_ref,
@@ -498,33 +465,13 @@ ax.plot(
     zorder=5,
 )
 
+ax.set_xlabel(r"$\mu$")
+ax.set_ylabel(r"$\phi_n$")
 
-# ===============================================================
-# Formatting
-# ===============================================================
+ax.set_xlim(0, 3)
+ax.set_ylim(0, 1)
 
-ax.set_xlabel(
-    r"$\mu$"
-)
-
-ax.set_ylabel(
-    r"$\phi_n$"
-)
-
-ax.set_xlim(
-    0.0,
-    3.0,
-)
-
-ax.set_ylim(
-    0.0,
-    1.0,
-)
-
-ax.margins(
-    x=0,
-    y=0,
-)
+ax.margins(x=0, y=0)
 
 ax.grid(
     True,
@@ -544,7 +491,7 @@ ax.legend(
 plt.tight_layout()
 
 plt.savefig(
-    "results/peters_2011_fig_6_7_b_mon.pdf",
+    results_dir / "peters_2011_fig_6_7_b_mon.pdf",
     bbox_inches="tight",
 )
 
@@ -552,48 +499,14 @@ plt.show()
 
 
 # ===============================================================
-# Reference participation factor for numerical comparison
-# ===============================================================
-
-pf_reference_harmonic = -1
-
-pf_reference_mode = 0
-
-
-# ===============================================================
-# Find harmonic index
+# PARTICIPATION FACTOR COMPARISON
 # ===============================================================
 
 pf_index = np.where(
-    pf_harmonics == pf_reference_harmonic
+    pf_harmonics == PF_REFERENCE_HARMONIC
 )[0][0]
 
-
-# ===============================================================
-# Select mode
-# ===============================================================
-
-if pf_reference_mode == 0:
-
-    pf_selected = pf_harmonics_mode0
-
-else:
-
-    pf_selected = pf_harmonics_mode1
-
-
-# ===============================================================
-# Extract requested harmonic
-# ===============================================================
-
-pf_calc_curve = (
-    pf_selected[:, pf_index]
-)
-
-
-# ===============================================================
-# Interpolation / error comparison
-# ===============================================================
+pf_calc_curve = pf_harmonics_tracked[:, pf_index]
 
 pf_interp = np.interp(
     eps_pf,
@@ -601,52 +514,27 @@ pf_interp = np.interp(
     pf_calc_curve,
 )
 
+error = pf_interp - pf_ref
 
-error = (
-    pf_interp - pf_ref
-)
+mae = np.mean(np.abs(error))
 
+rmse = np.sqrt(np.mean(error**2))
 
-mae = np.mean(
-    np.abs(error)
-)
+max_error = np.max(np.abs(error))
 
-
-rmse = np.sqrt(
-    np.mean(error**2)
-)
-
-
-max_error = np.max(
-    np.abs(error)
-)
-
-
-# Only calculate relative error where
-# Peters' value is sufficiently large
-
-mask = (
-    np.abs(pf_ref) > 0.01
-)
-
+mask = np.abs(pf_ref) > 0.01
 
 relative_error = np.abs(
     error[mask] / pf_ref[mask]
 )
 
+mean_relative_error = np.mean(relative_error)
 
-mean_relative_error = np.mean(
-    relative_error
-)
-
-
-max_relative_error = np.max(
-    relative_error
-)
+max_relative_error = np.max(relative_error)
 
 
 # ===============================================================
-# Comparison table
+# COMPARISON TABLE
 # ===============================================================
 
 comparison = pd.DataFrame({
@@ -656,41 +544,37 @@ comparison = pd.DataFrame({
     "error": error,
 })
 
+print("\nParticipation-factor comparison")
+print("--------------------------------")
 
-print()
-print(
-    "Participation-factor comparison"
-)
-print(
-    "--------------------------------"
-)
+print(f"MAE:                  {mae:.6e}")
+print(f"RMSE:                 {rmse:.6e}")
+print(f"Maximum absolute:     {max_error:.6e}")
+print(f"Mean relative error:  {mean_relative_error:.6e}")
+print(f"Maximum relative:     {max_relative_error:.6e}")
 
+print("\nMode tracking:")
 print(
-    f"MAE:                  {mae:.6e}"
-)
-
-print(
-    f"RMSE:                 {rmse:.6e}"
+    "Positive branch mode switches:",
+    np.count_nonzero(np.diff(positive_mode_index))
 )
 
 print(
-    f"Maximum absolute:     {max_error:.6e}"
+    "Negative branch mode switches:",
+    np.count_nonzero(np.diff(negative_mode_index))
 )
 
+print("\nDifference between mode participation factors:")
 print(
-    f"Mean relative error:  {mean_relative_error:.6e}"
+    "Maximum difference:",
+    np.max(np.abs(
+        pf_harmonics_mode0 - pf_harmonics_mode1
+    ))
 )
-
-print(
-    f"Maximum relative:     {max_relative_error:.6e}"
-)
-
-
-# ===============================================================
-# Save comparison
-# ===============================================================
 
 comparison.to_csv(
-    "results/peters_participation_comparison.csv",
+    results_dir / "peters_participation_comparison.csv",
     index=False,
 )
+
+print("\nSaved comparison CSV.")
